@@ -141,7 +141,7 @@ func CheckInstance(configFilename string) (string, string) {
 	}
 
 	rootURL := fmt.Sprintf("https://%s.%s", env["TF_VAR_OT_SUBDOMAIN_NAME"], env["TF_VAR_OT_DOMAIN_NAME"])
-	url := fmt.Sprintf("%s/api/v4/graphql", rootURL)
+	url := fmt.Sprintf("%s/graphql", rootURL)
 
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second*5)
 	defer cancel()
