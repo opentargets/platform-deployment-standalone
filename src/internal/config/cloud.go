@@ -16,31 +16,32 @@ const CloudDeploymentMaxDaysToLive = 14
 
 // CloudDeploymentConfig holds the configuration for a cloud deployment.
 type CloudDeploymentConfig struct {
-	DeploymentType    Setting
-	GCPProject        Setting
-	GCPRegion         Setting
-	GCPZone           Setting
-	OpsURI            Setting
-	DomainName        Setting
-	SubdomainName     Setting
-	DaysToLive        Setting
-	WebAppFlavor      Setting
-	SnapshotCH        Setting
-	SnapshotOS        Setting
-	APIImage          Setting
-	APITag            Setting
-	Release           Setting
-	APIAIImage        Setting
-	APIAITag          Setting
-	WebAppImage       Setting
-	WebAppTag         Setting
-	ClickhouseTag     Setting
-	OpensearchTag     Setting
-	GCPSecretAIToken  Setting
-	GCPCloudDNSZone   Setting
-	GCPNetwork        Setting
-	GCPServiceAccount Setting
-	APICache          Setting
+	DeploymentType         Setting
+	GCPProject             Setting
+	GCPRegion              Setting
+	GCPZone                Setting
+	OpsURI                 Setting
+	DomainName             Setting
+	SubdomainName          Setting
+	DaysToLive             Setting
+	WebAppFlavor           Setting
+	SnapshotCH             Setting
+	SnapshotOS             Setting
+	APIImage               Setting
+	APITag                 Setting
+	Release                Setting
+	APIAIImage             Setting
+	APIAITag               Setting
+	WebAppImage            Setting
+	WebAppTag              Setting
+	ClickhouseTag          Setting
+	OpensearchTag          Setting
+	GCPSecretAIToken       Setting
+	GCPCloudDNSZone        Setting
+	GCPNetwork             Setting
+	GCPServiceAccount      Setting
+	APICacheRequestSize    Setting
+	APICacheEntityCapacity Setting
 }
 
 // NewCloudDeploymentConfig creates a new CloudDeploymentConfig with defaults.
@@ -213,11 +214,19 @@ func NewCloudDeploymentConfig(configPath string) (*CloudDeploymentConfig, error)
 			Env:         "TF_VAR_OT_GCP_SA",
 			Value:       env["TF_VAR_OT_GCP_SA"],
 		},
-		APICache: Setting{
-			Title:       "API cache",
-			Description: "Whether the API should use caching (recommended) or not. Disable for development purposes.",
-			Env:         "PLATFORM_API_IGNORE_CACHE",
-			Value:       tools.Either(env["PLATFORM_API_IGNORE_CACHE"], "false"),
+		APICacheRequestSize: Setting{
+			Title:       "API request cache size",
+			Description: "Maximum size of the API request cache in bytes (default 2147483648 = 2 GiB). Set to 0 to disable.",
+			Env:         "OT_API_CACHE_REQUEST_SIZE",
+			Value:       tools.Either(env["OT_API_CACHE_REQUEST_SIZE"], "2147483648"),
+			Validator:   ValidateUint64,
+		},
+		APICacheEntityCapacity: Setting{
+			Title:       "API entity cache capacity",
+			Description: "Maximum number of entries in the API entity cache (default 100000). Set to 0 to disable.",
+			Env:         "OT_API_CACHE_ENTITY_CAPACITY",
+			Value:       tools.Either(env["OT_API_CACHE_ENTITY_CAPACITY"], "100000"),
+			Validator:   ValidateUint64,
 		},
 	}
 
@@ -270,6 +279,8 @@ func (c *CloudDeploymentConfig) ClearValidators() {
 	c.GCPCloudDNSZone.Validator = nil
 	c.GCPNetwork.Validator = nil
 	c.GCPServiceAccount.Validator = nil
+	c.APICacheRequestSize.Validator = nil
+	c.APICacheEntityCapacity.Validator = nil
 }
 
 // Validate validates all settings in CloudDeploymentSettings.
@@ -298,6 +309,8 @@ func (c *CloudDeploymentConfig) Validate() error {
 	tools.AppendIfErr(&errs, c.GCPCloudDNSZone.Validate())
 	tools.AppendIfErr(&errs, c.GCPNetwork.Validate())
 	tools.AppendIfErr(&errs, c.GCPServiceAccount.Validate())
+	tools.AppendIfErr(&errs, c.APICacheRequestSize.Validate())
+	tools.AppendIfErr(&errs, c.APICacheEntityCapacity.Validate())
 	if len(errs) > 0 {
 		return fmt.Errorf("validation errors: %v", errs)
 	}
@@ -329,7 +342,8 @@ func (c *CloudDeploymentConfig) ReplaceFromEnv() {
 	c.GCPCloudDNSZone.ReplaceFromEnv()
 	c.GCPNetwork.ReplaceFromEnv()
 	c.GCPServiceAccount.ReplaceFromEnv()
-	c.APICache.ReplaceFromEnv()
+	c.APICacheRequestSize.ReplaceFromEnv()
+	c.APICacheEntityCapacity.ReplaceFromEnv()
 }
 
 // ToString returns a string representation of the CloudDeploymentConfig.
@@ -365,7 +379,8 @@ func (c *CloudDeploymentConfig) ToString() string {
 	sb.WriteString(c.GCPCloudDNSZone.ToString())
 	sb.WriteString(c.GCPNetwork.ToString())
 	sb.WriteString(c.GCPServiceAccount.ToString())
-	sb.WriteString(c.APICache.ToString())
+	sb.WriteString(c.APICacheRequestSize.ToString())
+	sb.WriteString(c.APICacheEntityCapacity.ToString())
 	return sb.String()
 }
 
@@ -422,15 +437,8 @@ func CloudDeploymentForm(c *CloudDeploymentConfig) *huh.Form {
 			c.GCPCloudDNSZone.Input(),
 			c.GCPNetwork.Input(),
 			c.GCPServiceAccount.Input(),
-			huh.NewSelect[string]().
-				Options(
-					// PLATFORM_API_IGNORE_CACHE=true means cache is disabled
-					huh.Option[string]{Value: "false", Key: "yes"},
-					huh.Option[string]{Value: "true", Key: "no"},
-				).
-				Title(c.APICache.Title).
-				Description(c.APICache.Description).
-				Value(&c.APICache.Value),
+			c.APICacheRequestSize.Input(),
+			c.APICacheEntityCapacity.Input(),
 		).
 			Title("Additional settings"),
 	)

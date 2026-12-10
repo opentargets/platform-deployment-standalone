@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"regexp"
 	"slices"
 	"strconv"
@@ -41,6 +42,17 @@ func ValidateNotEmpty(v string) error {
 func ValidateMaxLength(v string, maxLength int) error {
 	if len(v) > maxLength {
 		return fmt.Errorf("'%s' is too long (max %d characters)", v, maxLength)
+	}
+	return nil
+}
+
+// ValidateUint64 checks if the provided string is a non-negative whole number that fits in a uint64.
+func ValidateUint64(v string) error {
+	if err := ValidateNotEmpty(v); err != nil {
+		return err
+	}
+	if _, err := strconv.ParseUint(v, 10, 64); err != nil {
+		return fmt.Errorf("'%s' must be a whole number between 0 and %d", v, uint64(math.MaxUint64))
 	}
 	return nil
 }

@@ -15,19 +15,20 @@ const defaultsLocalPath = "./etc/defaults-local"
 
 // LocalDeploymentConfig represents the configuration for a local deployment.
 type LocalDeploymentConfig struct {
-	DeploymentType Setting
-	APIImage       Setting
-	APITag         Setting
-	APIAIImage     Setting
-	APIAITag       Setting
-	WebAppImage    Setting
-	WebAppTag      Setting
-	ClickhouseTag  Setting
-	OpensearchTag  Setting
-	Release        Setting
-	ReleaseURL     Setting
-	APIAIToken     Setting
-	APICache       Setting
+	DeploymentType         Setting
+	APIImage               Setting
+	APITag                 Setting
+	APIAIImage             Setting
+	APIAITag               Setting
+	WebAppImage            Setting
+	WebAppTag              Setting
+	ClickhouseTag          Setting
+	OpensearchTag          Setting
+	Release                Setting
+	ReleaseURL             Setting
+	APIAIToken             Setting
+	APICacheRequestSize    Setting
+	APICacheEntityCapacity Setting
 }
 
 // NewLocalDeploymentConfig creates a new LocalDeploymentConfig from a configuration file.
@@ -129,11 +130,19 @@ func NewLocalDeploymentConfig(configPath string) (*LocalDeploymentConfig, error)
 			Secret:         true,
 			SecretFilename: "openai_token",
 		},
-		APICache: Setting{
-			Title:       "API cache",
-			Description: "Disable cache for development or benchmarking purposes",
-			Env:         "PLATFORM_API_IGNORE_CACHE",
-			Value:       tools.Either(env["PLATFORM_API_IGNORE_CACHE"], "true"),
+		APICacheRequestSize: Setting{
+			Title:       "API request cache size",
+			Description: "Maximum size of the API request cache in bytes (default 2147483648 = 2 GiB). Set to 0 to disable.",
+			Env:         "OT_API_CACHE_REQUEST_SIZE",
+			Value:       tools.Either(env["OT_API_CACHE_REQUEST_SIZE"], "2147483648"),
+			Validator:   ValidateUint64,
+		},
+		APICacheEntityCapacity: Setting{
+			Title:       "API entity cache capacity",
+			Description: "Maximum number of entries in the API entity cache (default 100000). Set to 0 to disable.",
+			Env:         "OT_API_CACHE_ENTITY_CAPACITY",
+			Value:       tools.Either(env["OT_API_CACHE_ENTITY_CAPACITY"], "100000"),
+			Validator:   ValidateUint64,
 		},
 	}
 
@@ -167,6 +176,8 @@ func (c *LocalDeploymentConfig) ClearValidators() {
 	c.ClickhouseTag.Validator = nil
 	c.OpensearchTag.Validator = nil
 	c.APIAIToken.Validator = nil
+	c.APICacheRequestSize.Validator = nil
+	c.APICacheEntityCapacity.Validator = nil
 }
 
 // Validate validates all settings in a LocalDeploymentConfig.
@@ -183,6 +194,8 @@ func (c *LocalDeploymentConfig) Validate() error {
 	tools.AppendIfErr(&errs, c.ClickhouseTag.Validate())
 	tools.AppendIfErr(&errs, c.OpensearchTag.Validate())
 	tools.AppendIfErr(&errs, c.APIAIToken.Validate())
+	tools.AppendIfErr(&errs, c.APICacheRequestSize.Validate())
+	tools.AppendIfErr(&errs, c.APICacheEntityCapacity.Validate())
 	if len(errs) > 0 {
 		return fmt.Errorf("validation errors: %v", errs)
 	}
@@ -202,7 +215,8 @@ func (c *LocalDeploymentConfig) ReplaceFromEnv() {
 	c.ClickhouseTag.ReplaceFromEnv()
 	c.OpensearchTag.ReplaceFromEnv()
 	c.APIAIToken.ReplaceFromEnv()
-	c.APICache.ReplaceFromEnv()
+	c.APICacheRequestSize.ReplaceFromEnv()
+	c.APICacheEntityCapacity.ReplaceFromEnv()
 }
 
 // ToString returns a string representation of the LocalDeploymentConfig.
@@ -224,7 +238,8 @@ func (c *LocalDeploymentConfig) ToString() string {
 	sb.WriteString(c.OpensearchTag.ToString())
 	sb.WriteString("\n# Additional settings\n")
 	sb.WriteString(c.APIAIToken.ToString())
-	sb.WriteString(c.APICache.ToString())
+	sb.WriteString(c.APICacheRequestSize.ToString())
+	sb.WriteString(c.APICacheEntityCapacity.ToString())
 	return sb.String()
 }
 
@@ -257,15 +272,8 @@ func LocalDeploymentForm(c *LocalDeploymentConfig) *huh.Form {
 			Title("Software versions"),
 		huh.NewGroup(
 			c.APIAIToken.Input(),
-			huh.NewSelect[string]().
-				Options(
-					// PLATFORM_API_IGNORE_CACHE=true means cache is disabled
-					huh.Option[string]{Value: "false", Key: "yes"},
-					huh.Option[string]{Value: "true", Key: "no"},
-				).
-				Title(c.APICache.Title).
-				Description(c.APICache.Description).
-				Value(&c.APICache.Value),
+			c.APICacheRequestSize.Input(),
+			c.APICacheEntityCapacity.Input(),
 		).
 			Title("Additional settings"),
 	)
